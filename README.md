@@ -38,6 +38,46 @@ A blockchain-based electronic health record demo using OriginTrail DKG v8, Zero-
 
 ---
 
+## Repositories
+
+All components live under [github.com/medalex](https://github.com/medalex). This repo (`ehealth-governance-demo`) is the orchestrator — its `docker-compose.yml` pulls the images built by each repo below.
+
+**Orchestration & infrastructure**
+
+| Repo | Role |
+|------|------|
+| [ehealth-governance-demo](https://github.com/medalex/ehealth-governance-demo) | This repo — Docker Compose orchestration, demo scenarios, docs |
+| [dkg-node](https://github.com/medalex/dkg-node) | Local OriginTrail DKG v8 network (2 Hardhat chains + 5 ot-nodes + Blazegraph) |
+| [ehealth-evm](https://github.com/medalex/ehealth-evm) | Dedicated EVM: Groth16 verifier, Decision Registry, `MinimalGovernance` DAO + DAO console (`/dao`) |
+| [ehealth-zkp-prover](https://github.com/medalex/ehealth-zkp-prover) | Groth16 ZKP prover (Circom + snarkjs) |
+
+**Governance layer**
+
+| Repo | Role |
+|------|------|
+| [mfssia-ehealth](https://github.com/medalex/mfssia-ehealth) | MFSSIA governance API (NestJS): theory T, physician/credential registries, clinical policies, numeric & terminology bridges, DAO escalation, SPARQL over the DKG |
+
+**Domain services (backends)**
+
+| Repo | Role |
+|------|------|
+| [ehealth-patient-api](https://github.com/medalex/ehealth-patient-api) | Patient records + consent registry |
+| [ehealth-lab-api](https://github.com/medalex/ehealth-lab-api) | Lab results (anchored to DKG) |
+| [ehealth-hospital-api](https://github.com/medalex/ehealth-hospital-api) | Doctors, allergies, prescriptions; orchestrates the ZKP + conflict gates |
+| [ehealth-pharmacy-api](https://github.com/medalex/ehealth-pharmacy-api) | Dispensing + on-chain proof re-verification |
+
+**Frontends (UIs)**
+
+| Repo | Role |
+|------|------|
+| [ehealth-patient-app](https://github.com/medalex/ehealth-patient-app) | Patient portal (`:3008`) |
+| [ehealth-lab-app](https://github.com/medalex/ehealth-lab-app) | Lab app (`:3009`) |
+| [ehealth-hospital-app](https://github.com/medalex/ehealth-hospital-app) | Hospital app (`:3006`) |
+| [ehealth-pharmacy-app](https://github.com/medalex/ehealth-pharmacy-app) | Pharmacy app (`:3007`) |
+| [ehealth-demo-ui](https://github.com/medalex/ehealth-demo-ui) | Monitor + Governance UI (`:3000`) |
+
+---
+
 ## Quick Start
 
 ### One command
