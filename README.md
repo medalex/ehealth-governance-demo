@@ -374,47 +374,75 @@ curl -s -X POST http://localhost:4000/api/rx-governance/terminology/align \
 
 ---
 
-### Scenario 6 — Dispensing: proof validity window + replay protection (pharmacy)
+### Scenario 6 — Dispensing: proof validity window (freshness)
 
-**Goal:** At dispensing time the pharmacy re-verifies the prescription proof and enforces two
-downstream properties the paper calls out: **(R-time) freshness** — the proof is only valid
-inside its governance-defined validity window; and **(R5) replay protection** — each proof
-(bound to a unique workflow *nonce*) may be consumed only once. No new prescription proof is
-generated at the pharmacy; the *same* issuance artifact `(π, pub)` is re-checked.
+**Goal:** A prescription proof is dispensable only inside its **governance-defined validity
+window**. Once the window has passed, the pharmacy rejects the proof at dispensing — no new proof
+is generated, the *same* issuance artifact `(π, pub)` is re-checked against "now".
 
-**How it works (already in the pipeline).**
-- The circuit exposes two public inputs — `issuanceTime` and `validFor` — and binds them into
-  `stmt_hash = H(φ⁺ ∥ nonce)`, so neither can be forged after issuance.
-- `validFor` is **governance-defined**: it is the prescribed drug's clinical-policy `deltaMax`
-  (default 7 days). The DAO therefore controls how long a prescription stays dispensable.
+**How it works.**
+- The circuit exposes `issuanceTime` and `validFor` as public inputs, bound into `stmt_hash`, so
+  neither can be forged after issuance.
+- `validFor` is **not a per-prescription field** — it is the **prescribed drug's clinical-policy
+  `deltaMax`** (fallback 7 days if the drug has no policy). So the DAO sets how long a
+  prescription stays dispensable, per drug.
 - The pharmacy checks `now ≤ issuanceTime + validFor` off-circuit (where "now" is meaningful),
-  then verifies `π` on-chain. Expired → rejected. A `stmt_hash` already verified/dispensed →
-  rejected as a replay (local spent-registry + on-chain `409` at record time).
+  then verifies `π` on-chain. Expired → rejected (`proof no longer valid at dispensing`).
 
 **Actors / ports:** DAO console `:3010/dao` · Hospital app `:3006` · Pharmacy app `:3007`.
 
-**Part A — validity window (all through the UI):**
+**Steps (all through the UI):**
 
-1. **Set a short validity window via governance.** In the **DAO console** (`:3010/dao`), form **③**,
-   propose a policy for the drug with a small **`validFor s`** (the `deltaMax` field), e.g.
-   `pol:metformin-egfr / metformin / eGFR / >= / 30 / validFor s = 60`. Vote **M0** + **M1** →
-   **Publish → DKG**. (Default is `7776000` = 90 days; `60` makes expiry observable in the demo.)
-2. **Issue + forward.** In the **Hospital app** (`:3006`) issue Metformin for the patient → **✓ PASS**
-   → **→ Send to Pharmacy**. The proof now carries `validFor = 60`.
-3. **Dispense in time.** In the **Pharmacy app** (`:3007`) the prescription is `Received`. Within
-   60 s: **Verify ZKP** → `Verified`, then **Dispense** → `Dispensed ✓`.
-4. **Dispense late (expiry).** Issue + forward another Metformin prescription, wait **> 60 s**, then
-   **Verify ZKP / Dispense** → **✗ Rejected**, reason `proof no longer valid at dispensing`.
+1. **Set a short window via governance.** In the **DAO console** (`:3010/dao`), form **③**, set
+   `medication = metformin`; in the **⏱ Rx validity window** block click **`60 s (demo)`** (sets
+   `validFor` = 60). **Propose policy** → vote **M0** + **M1** → **Publish → DKG**.
+   Confirm it landed: `GET :4000/api/rx-governance/policies` shows metformin with `deltaMax 60`.
+   *(A short window needs the `deltaMax ≥ 30s` policy validation; the default is 90 days.)*
+2. **Issue the drug the policy covers.** In the **Hospital app** (`:3006`) issue **Metformin**
+   (same drug as the policy) → **✓ PASS** → **→ Send to Pharmacy**. The proof now carries
+   `validFor = 60`. *(The window is read at issuance — publish the policy first.)*
+3. **Dispense in time.** In the **Pharmacy app** (`:3007`): **Verify ZKP** → `Verified`, then
+   **Dispense** → `Dispensed ✓` (within 60 s).
+4. **Dispense late (expiry).** Issue + forward another Metformin prescription, wait **> 60 s**,
+   then **Verify ZKP / Dispense** → **✗ Rejected**, reason `proof no longer valid at dispensing`.
 
-**Part B — replay / unique workflow (nonce):**
+> Only Metformin expires here — a drug with no short-window policy keeps the 7-day default. The
+> window is per drug: `medication` in the policy must match the drug you prescribe.
 
-5. Take an already-verified/dispensed prescription and submit the **same proof again** to the
-   pharmacy (re-send from Hospital, or **Receive** with the same `stmtHash`) → **Verify ZKP** →
-   **✗ Rejected**, reason `replay: stmtHash already used`. At dispensing the on-chain registry
-   returns `409 stmtHash already recorded`. Each `nonce`-bound proof is single-use.
+---
 
-> Both checks operate on the **same** `(π, pub)` issued in Scenarios 1–5 — the pharmacy is a pure
-> downstream verifier and never re-evaluates the clinical semantics, only freshness + single-use.
+### Scenario 7 — Dispensing: replay protection / single-use (nonce)
+
+**Goal:** A valid proof is a privacy-preserving token that reveals nothing about the patient — so
+it must be **single-use**. Otherwise one issued prescription could be dispensed many times (drug
+diversion), since the anonymous-looking proof could just be copied. Each proof is bound to a unique
+workflow *nonce*; the pharmacy consumes it exactly once.
+
+**How it works.**
+- `stmt_hash = Poseidon(doctorCredentialHash, nonce, drugIds…, dosages…, issuanceTime, validFor)`
+  with `nonce = Poseidon(workflowId)`. The circuit enforces the binding (Policy 5 — NonceBind).
+- The pharmacy keeps a **spent-registry**: once a record with a given `stmt_hash` is
+  Verified/Dispensed, any *other* record with the same `stmt_hash` is rejected. On-chain, the
+  DecisionRegistry records each `stmt_hash` once (`409` on a repeat).
+- The registry stores only the `stmt_hash` commitment — never patient identity — so single-use
+  and privacy coexist.
+
+**Actors / ports:** Hospital app `:3006` · Pharmacy app `:3007`.
+
+**Steps (all through the UI):**
+
+1. In the **Hospital app** (`:3006`) issue a prescription (any drug) → **✓ PASS** →
+   **→ Send to Pharmacy**.
+2. Submit the **same proof again**: click **→ Send again (replay test)** in the flash message (or
+   the **→ Pharmacy** button on the row in the prescriptions list a second time). The pharmacy now
+   holds **two** records with the **same `stmt_hash`**.
+3. In the **Pharmacy app** (`:3007`): **Verify ZKP** the first record → `Verified` (Dispense ok).
+4. **Verify ZKP** the second record → **✗ Rejected**, reason `replay: stmtHash already used`.
+   (At dispense the on-chain registry returns `409 stmtHash already recorded`.)
+
+> Re-issuing a *new* prescription is **not** a replay — a fresh `issuanceTime` (and ideally a fresh
+> `workflowId`) yields a different `stmt_hash`. Replay is the **same** `(π, pub)` presented twice:
+> copies can be shown, but the token is redeemed once.
 
 ---
 
@@ -487,4 +515,5 @@ docker compose down
 | D9 | Immutable Audit | R9 | 1. Open the Blockchain Monitor.<br>2. Locate a previously issued or dispensed prescription.<br>3. Click the corresponding on-chain log entry.<br>4. Inspect the audit metadata. | Shows `stmtHash`, outcome, transaction hash, medication; confirms **no patient data stored on-chain** |
 | D10 | Numerical Conflict → DAO | RC: data-repr. conflict | 1. In the **DAO console** (`:3010/dao`) ensure the eGFR canonical anchor is approved (governed scale = CKD-EPI `mL/min/1.73m²`).<br>2. In the **Lab app** (`:3009`) add Emily's eGFR from **CKD-EPI** (`45 mL/min/1.73m²`) and **Cockcroft-Gault** (`57 mL/min`).<br>3. In the **Hospital portal** attempt a **Metformin** prescription.<br>4. In the **DAO console** vote **M0**+**M1** on the auto-created `eGFR mL/min→mL/min/1.73m² ×0.91` bridge, then **Publish → DKG**.<br>5. Re-issue the prescription. | Step 3 → **409 numeric conflict**, bridge auto-escalated to DAO.<br>After step 4 (k-of-n approval) step 5 → reconciled eGFR feeds `Pol(Metformin,eGFR,≥,30)`, flow proceeds to ZKP |
 | D11 | Terminological Conflict → DAO | RC: terminology conflict | 1. In the **Hospital portal** → Allergies, add Emily's `Penicillin` allergy with Code `PCN-001`, **Code system `AllergyDB-Local`**.<br>2. Attempt a prescription for Emily.<br>3. In the **DAO console** vote **M0**+**M1** on the auto-created `align AllergyDB-Local:PCN-001 → rx:Penicillin` proposal (form ④), then **Publish → DKG**.<br>4. Re-issue the prescription. | Step 2 → **409 terminological conflict**, rx:alignsTo auto-escalated to DAO.<br>After step 3 the local code resolves to rx:Penicillin, flow proceeds (and β-lactam contraindication then applies) |
-| D12 | Dispensing: validity + replay | Sc6 | 1. In the **DAO console** (form ③) propose a policy with **`validFor s = 60`**, vote **M0**+**M1** → Publish.<br>2. In the **Hospital app** issue Metformin → PASS → **→ Send to Pharmacy**.<br>3. In the **Pharmacy app** (`:3007`) **Verify ZKP** → **Dispense** within 60 s.<br>4. Issue another, wait **> 60 s**, then Verify/Dispense.<br>5. Re-submit an already-used proof (same `stmtHash`) and Verify. | Step 3 → **Dispensed ✓** (within window).<br>Step 4 → **✗ Rejected** `proof no longer valid at dispensing` (expired).<br>Step 5 → **✗ Rejected** `replay: stmtHash already used` (nonce single-use) |
+| D12 | Dispensing: validity window | Sc6 | 1. In the **DAO console** (form ③) set `medication=metformin`, click **`60 s (demo)`**, **Propose policy** → vote **M0**+**M1** → Publish.<br>2. In the **Hospital app** issue **Metformin** → PASS → **→ Send to Pharmacy**.<br>3. In the **Pharmacy app** (`:3007`) **Verify ZKP** → **Dispense** within 60 s.<br>4. Issue another Metformin, wait **> 60 s**, then Verify/Dispense. | Step 3 → **Dispensed ✓** (within window).<br>Step 4 → **✗ Rejected** `proof no longer valid at dispensing` (expired) |
+| D13 | Dispensing: replay / single-use | Sc7 | 1. In the **Hospital app** issue a prescription → PASS → **→ Send to Pharmacy**.<br>2. Click **→ Send again (replay test)** (or the list **→ Pharmacy** button again) to send the same proof twice.<br>3. In the **Pharmacy app** **Verify ZKP** the first record, then **Verify ZKP** the second. | First record → **Verified/Dispensed ✓**.<br>Second (same `stmtHash`) → **✗ Rejected** `replay: stmtHash already used`; on-chain `409 already recorded` |
