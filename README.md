@@ -76,6 +76,12 @@ All components live under [github.com/medalex](https://github.com/medalex). This
 | [ehealth-pharmacy-app](https://github.com/medalex/ehealth-pharmacy-app) | Pharmacy app (`:3007`) |
 | [ehealth-demo-ui](https://github.com/medalex/ehealth-demo-ui) | Monitor + Governance UI (`:3000`) |
 
+**Evaluation**
+
+| Repo | Role |
+|------|------|
+| [ehealth-evaluation](https://github.com/medalex/ehealth-evaluation) | DSR evaluation harness — gas, end-to-end latency, DAO conflict resolution, ZKP circuit scaling; raw CSV + IEEE figures |
+
 ---
 
 ## Quick Start
