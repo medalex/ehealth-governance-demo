@@ -59,11 +59,18 @@ services:
       PRIVATE_KEY: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/mfssia?sslmode=disable
       DATABASE_MIGRATIONS_RUN: "true"
+      # The on-chain verifier holds a commitment to the governed parameters, and a contract
+      # cannot read the DKG — mfssia pushes the governance vector, the approved validity
+      # windows and the record-root sets here after every governed change.
+      EVM_URL: http://evm:3010
+      EVM_ADMIN_TOKEN: ${EVM_ADMIN_TOKEN:-demo-admin-token}
     depends_on:
       dkg-node:
         condition: service_healthy
       postgres:
         condition: service_healthy
+      evm:
+        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000"]
       interval: 10s
@@ -91,6 +98,8 @@ services:
     environment:
       DAO_MEMBERS: 3      # number of DAO voters (first N dev accounts)
       DAO_PERCENT: 60     # quorum as % of members → threshold = ceil(members * percent / 100)
+      # Must match mfssia's EVM_ADMIN_TOKEN: it gates POST /admin/roots (the CLASS B sets).
+      ADMIN_TOKEN: ${EVM_ADMIN_TOKEN:-demo-admin-token}
     ports:
       - "8546:8546"   # dedicated EVM RPC
       - "3010:3010"   # HTTP API
