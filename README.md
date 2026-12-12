@@ -132,9 +132,9 @@ docker compose ps
 
 | Service | Port | Description |
 |---|---|---|
-| `patient-app` | 3008 | Patient portal — view personal medical records and history |
-| `lab-app` | 3009 | Lab technician UI — submit lab results for a patient |
-| `hospital-app` | 3006 | Doctor UI — issue prescriptions with ZKP proof generation and manage allergy records (doctors are pre-seeded in the MFSSIA registry) |
+| `patient-app` | 3008 | Patient portal — the patient's own PHR: sign in (or open a PHR), own record, allergies, notes, PDF documents and consents |
+| `lab-app` | 3009 | Lab technician UI — sign in, submit lab results for a patient |
+| `hospital-app` | 3006 | Doctor UI — sign in, open a patient by ID, then issue prescriptions with ZKP proof generation and record the patient's allergies and lab results (doctors are pre-seeded in the MFSSIA registry) |
 | `pharmacy-app` | 3007 | Pharmacist UI — receive and verify prescriptions |
 | `ehealth-portal` | 3000 | Real-time system monitor and DKG governance UI (publish/query clinical policies) |
 
@@ -148,9 +148,22 @@ All scenarios use the pre-seeded patient **Emily Carter**:
 - Patient ID: `00000000-0000-0000-0000-000000000001`
 - Date of birth: 1985-03-15
 - Allergies: none initially (add via the Hospital app to demo contraindication)
-- Consents: **none initially** — grant them in the Patient Portal (`hospital-1` to prescribe, `pharmacy-1` to dispense). Allow **~30 s** for DKG indexing after each grant, and confirm the **✓ in DKG** badge before using them.
+- Consents: **none initially** — grant them in the Patient Portal (`hospital-1` to prescribe, `pharmacy-1` to dispense, `lab-1` for the lab to submit results). Allow **~30 s** for DKG indexing after each grant, and confirm the **✓ in DKG** badge before using them.
 
-> Doctors are **pre-seeded and already in the MFSSIA physician registry** (✓ MFSSIA in the Hospital app) — there is no "register doctor" step. The contraindication closure and the MFSSIA challenge set are seeded into the DKG on startup. **Clinical policies are DAO-governed** — proposed, voted and published to the DKG entirely in the DAO console (`http://localhost:3010/dao`); a policy cannot be anchored until the DAO approves it (see Scenario 3). The Governance UI (`:3000/governance.html`) is a read-only DKG viewer. The **Age** field is not used by the circuit.
+### Sign-in
+
+Every portal starts with a sign-in; the password of all demo accounts is `demo`.
+
+| Portal | Login | Who |
+|---|---|---|
+| Patient Portal `:3008` | `e.carter` | Emily Carter (a new patient can also open their own PHR there) |
+| Hospital app `:3006` | `j.wilson`, `s.chen`, `m.roberts` | Doctors in the MFSSIA physician registry |
+| Hospital app `:3006` | `a.turner` | Alex Turner, intern — on staff but **not** in the MFSSIA registry |
+| Lab app `:3009` | `e.brown`, `d.clark` | Lab technician, lab manager |
+
+In the Hospital app a doctor works on one patient at a time: enter the **Patient ID** at the top and click **Open**; the prescription form, allergies, lab results and prescriptions below are that patient's. A doctor prescribes in their own name only.
+
+> Doctors are **pre-seeded and already in the MFSSIA physician registry** (except the intern `a.turner`) — there is no "register doctor" step. The contraindication closure and the MFSSIA challenge set are seeded into the DKG on startup. **Clinical policies are DAO-governed** — proposed, voted and published to the DKG entirely in the DAO console (`http://localhost:3010/dao`); a policy cannot be anchored until the DAO approves it (see Scenario 3). The Governance UI (`:3000/governance.html`) is a read-only DKG viewer. The **Age** field is not used by the circuit.
 
 ---
 
@@ -160,14 +173,14 @@ All scenarios use the pre-seeded patient **Emily Carter**:
 
 **Step 1 — Grant consent (Patient Portal)**
 
-1. Open `http://localhost:3008` (Patient Portal) → **Emily Carter** → **Consents**
+1. Open `http://localhost:3008` (Patient Portal) and sign in as `e.carter` → **My consents**
 2. Grant `hospital-1` and `pharmacy-1`; wait ~30 s and confirm each shows **✓ in DKG**
-3. Copy Emily's patient ID with the 📋 button
+3. Copy Emily's patient ID with the 📋 button in **My record**
 
 **Step 2 — Issue a prescription**
 
-1. Open `http://localhost:3006` (Hospital app) → **New Prescription**
-2. Doctor: `James Wilson`; Patient ID: *(paste Emily's UUID)*; Drug: `Metformin`; Dosage: `8`
+1. Open `http://localhost:3006` (Hospital app) and sign in as `j.wilson` (James Wilson)
+2. **Patient ID**: *(paste Emily's UUID)* → **Open**; then **New Prescription**: Drug `Metformin`; Dosage `8`
 3. Click **Sign & Generate ZKP Proof**
 4. The MFSSIA gate runs first (C-DOC-AUTH + C-DOC-AUTHZ), then the prover runs the Groth16 circuit (credential ∈ registry, no contraindication, dose ≤ max, lab policy, nonce)
 5. Result: **✓ PASS — Metformin 8**
@@ -187,13 +200,13 @@ All scenarios use the pre-seeded patient **Emily Carter**:
 
 **Goal:** Show that the ZKP circuit rejects a prescription when the patient is allergic to the drug, and that a rejected decision is **never issued and never reaches the pharmacy**.
 
-1. In the Hospital app → **Patient Allergies**, fill **all** fields and click **Add Allergy**:
-   - Patient ID: `00000000-0000-0000-0000-000000000001`
+1. In the Hospital app, with Emily open (Patient ID `00000000-0000-0000-0000-000000000001` → **Open**), go to **Allergies**, fill **all** fields and click **Add allergy**:
    - Substance: `Penicillin`
    - **Code: `372687004`** — required; the greyed `372687004 / PCN-001` is only a placeholder, type the code in
    - Code system: `SNOMED-CT`
-   - Source: `hospital-1`
-2. **New Prescription**: `James Wilson`, Emily's UUID, Drug `Amoxicillin` (a β-lactam — a Penicillin allergy also contraindicates it, proven against the DKG contraindication closure), Dosage `8`
+
+   The hospital itself is the source of the allergy (`hospital-1`); there is no source to enter.
+2. **New Prescription** for Emily: Drug `Amoxicillin` (a β-lactam — a Penicillin allergy also contraindicates it, proven against the DKG contraindication closure), Dosage `8`
 3. Click **Sign & Generate ZKP Proof**
 4. Result: **ZKP ✗ FAIL** — the circuit detected a contraindication (`Penicillin allergy contraindicates Amoxicillin`). The API responds **`422 Unprocessable Entity`** with `outcome: false` and the rejection reasons.
 5. The prescription is **not issued**: the hospital keeps a local audit record of the rejected decision (outcome + reasons), but the UI shows it as *rejected* and offers **no "→ Send to Pharmacy" action**. A rejected proof therefore cannot be dispensed — and even if replayed to the pharmacy, its on-chain re-verification fails (defence in depth).
@@ -218,7 +231,7 @@ Wait **~30 s** (DKG indexing), then check the Governance viewer `http://localhos
 
 **Step 3 — Prescribe over the limit**
 
-1. Hospital app → **New Prescription**: `James Wilson`, Emily's UUID, Drug `Metformin`, Dosage `2500`
+1. Hospital app, Emily open → **New Prescription**: Drug `Metformin`, Dosage `2500`
 2. **Sign & Generate ZKP Proof** → **✗ FAIL**, with the reason shown to the doctor:
    `Dosage 2500 exceeds the maximum 2000 for Metformin`
    (Dosage `8` passes — the limit is 2000.)
@@ -262,8 +275,9 @@ cannot be evaluated (open-world: *undefined*, not *false*) → conflict.
    This fixes CKD-EPI `mL/min/1.73m²` as eGFR's governed scale. *(For a fresh stack this can also
    be pre-seeded via `POST /rx-governance/bridges?direct=true`.)*
 
-2. **Two labs report eGFR on different scales.** In the **Lab app** (`:3009`), enter Emily's UUID and
-   add two results using the LOINC dropdown:
+2. **Two labs report eGFR on different scales.** In the **Lab app** (`:3009`), sign in as `e.brown`,
+   enter Emily's UUID and add two results using the LOINC dropdown (the lab checks Emily's consent to
+   `lab-1` first; grant it in the Patient Portal if you have not):
    - **`33914-3 · eGFR CKD-EPI`** — value `45`, unit `mL/min/1.73m²` → Save
    - **`2164-2 · eGFR Cockcroft-Gault`** — value `57`, unit `mL/min` → Save
 
@@ -333,9 +347,9 @@ canonical system and passes through unchanged.
 
 **Steps (all through the UI):**
 
-1. **Record a locally-coded allergy.** In the **Hospital app** (`:3006`) → **Allergies** tab, add for
-   Emily: Substance `Penicillin`, Code `PCN-001`, **Code system `AllergyDB-Local`**, Source e.g.
-   `Regional Lab`. (A `SNOMED-CT`-coded allergy would be canonical and would *not* conflict.)
+1. **Record a locally-coded allergy.** In the **Hospital app** (`:3006`), with Emily open → **Allergies**,
+   add: Substance `Penicillin`, Code `PCN-001`, **Code system `AllergyDB-Local`**.
+   (A `SNOMED-CT`-coded allergy would be canonical and would *not* conflict.)
 
 2. **Attempt the prescription.** Issue any prescription for Emily. While assembling the allergy
    evidence, the hospital resolves each non-canonical code via mfssia. `AllergyDB-Local:PCN-001` has
@@ -446,8 +460,8 @@ workflow *nonce*; the pharmacy consumes it exactly once.
 4. **Verify ZKP** the second record → **✗ Rejected**, reason `replay: stmtHash already used`.
    (At dispense the on-chain registry returns `409 stmtHash already recorded`.)
 
-> Re-issuing a *new* prescription is **not** a replay — a fresh `issuanceTime` (and ideally a fresh
-> `workflowId`) yields a different `stmt_hash`. Replay is the **same** `(π, pub)` presented twice:
+> Re-issuing a *new* prescription is **not** a replay — a fresh `issuanceTime` and a fresh
+> `workflowId` (the hospital generates one for every issuance) yield a different `stmt_hash`. Replay is the **same** `(π, pub)` presented twice:
 > copies can be shown, but the token is redeemed once.
 
 ---
@@ -510,16 +524,16 @@ docker compose down
 
 | # | Scenario | Article | Steps | Expected Result |
 |---|---|---|---|---|
-| D1 | Valid Prescription | S1 | 1. Open the Hospital portal.<br>2. Select patient **Emily Wilson**.<br>3. Choose medication **Metformin**.<br>4. Set dosage to **8**.<br>5. Click **Generate Prescription**.<br>6. Open the Pharmacy portal.<br>7. Verify the prescription.<br>8. Dispense the medication. | ✓ PASS → Status changes to **Verified** and then **Dispensed**; blockchain monitor shows **ACCEPT** |
+| D1 | Valid Prescription | S1 | 1. Open the Hospital portal and sign in as `j.wilson`.<br>2. Open patient **Emily Carter** by her patient ID.<br>3. Choose medication **Metformin**.<br>4. Set dosage to **8**.<br>5. Click **Generate Prescription**.<br>6. Open the Pharmacy portal.<br>7. Verify the prescription.<br>8. Dispense the medication. | ✓ PASS → Status changes to **Verified** and then **Dispensed**; blockchain monitor shows **ACCEPT** |
 | D2 | Authorization Gate | C-DOC-AUTHZ | 1. Open the Patient Portal.<br>2. Revoke consent for **hospital-1** from Emily’s permissions.<br>3. Return to the Hospital portal.<br>4. Attempt to generate a new prescription.<br>5. Restore consent after the demo. | 🔒 Access denied (**C-DOC-AUTHZ**) |
-| D3 | Contraindication (β-lactam) | S5a / P2 | 1. Open the Hospital portal.<br>2. Select **Emily Wilson**.<br>3. Add **Penicillin allergy** to the patient profile.<br>4. Select medication **Amoxicillin**.<br>5. Attempt to generate the prescription. | ✗ FAIL → “Penicillin allergy contraindicates Amoxicillin” |
-| D4 | Lab Policy (eGFR) | S10 | 1. Open the Lab service on port **3009**.<br>2. Update Emily’s eGFR value to **5**.<br>3. Wait ~30 seconds for synchronization.<br>4. Return to the Hospital portal.<br>5. Attempt to prescribe **Metformin**. | ✗ FAIL → “eGFR 5 < 30” |
-| D5 | Dosage Limit Exceeded | P3 | 1. Open the Hospital portal.<br>2. Select **Emily Wilson**.<br>3. Choose **Metformin**.<br>4. Set dosage to **50**.<br>5. Generate the prescription. | ✗ FAIL → “Dosage 50 exceeds maximum 20” |
-| D6 | Doctor Not Registered | S2 / C-DOC-AUTH | 1. Open the Hospital portal.<br>2. Select doctor **Alex Turner** (Intern, not registered in MFSSIA).<br>3. Select patient and medication.<br>4. Attempt to generate the prescription. | 🔒 Access denied (doctor not registered) |
+| D3 | Contraindication (β-lactam) | S5a / P2 | 1. Open the Hospital portal and sign in as `j.wilson`.<br>2. Open **Emily Carter** by her patient ID.<br>3. Add **Penicillin allergy** to the patient profile.<br>4. Select medication **Amoxicillin**.<br>5. Attempt to generate the prescription. | ✗ FAIL → “Penicillin allergy contraindicates Amoxicillin” |
+| D4 | Lab Policy (eGFR) | S10 | 1. Open the Lab service on port **3009** and sign in as `e.brown`.<br>2. Update Emily’s eGFR value to **5**.<br>3. Wait ~30 seconds for synchronization.<br>4. Return to the Hospital portal.<br>5. Attempt to prescribe **Metformin**. | ✗ FAIL → “eGFR 5 < 30” |
+| D5 | Dosage Limit Exceeded | P3 | 1. Open the Hospital portal and sign in as `j.wilson`.<br>2. Open **Emily Carter** by her patient ID.<br>3. Choose **Metformin**.<br>4. Set dosage to **50**.<br>5. Generate the prescription. | ✗ FAIL → “Dosage 50 exceeds maximum 20” |
+| D6 | Doctor Not Registered | S2 / C-DOC-AUTH | 1. Open the Hospital portal.<br>2. Sign in as `a.turner` (**Alex Turner**, intern, not registered in MFSSIA).<br>3. Open the patient by ID and select a medication.<br>4. Attempt to generate the prescription. | 🔒 Access denied (doctor not registered) |
 | D7 | Replay Attack | S6 / R8 | 1. Complete a valid prescription issuance and dispensing flow.<br>2. Copy the generated proof or prescription ID.<br>3. Attempt to dispense the same prescription again. | ❌ On-chain **409 Conflict** (Replay detected) |
 | D8 | Consent-First / On-Chain Enforcement | New | 1. Open the Patient Portal.<br>2. Remove consent for **pharmacy-1**.<br>3. Generate a valid prescription in the Hospital portal.<br>4. Verify it in the Pharmacy portal.<br>5. Attempt to dispense without consent.<br>6. Grant consent back.<br>7. Retry dispensing. | First attempt → **403 Forbidden**, no blockchain record.<br>Second attempt → successful dispense with blockchain entry created |
 | D9 | Immutable Audit | R9 | 1. Open the Blockchain Monitor.<br>2. Locate a previously issued or dispensed prescription.<br>3. Click the corresponding on-chain log entry.<br>4. Inspect the audit metadata. | Shows `stmtHash`, outcome, transaction hash, medication; confirms **no patient data stored on-chain** |
-| D10 | Numerical Conflict → DAO | RC: data-repr. conflict | 1. In the **DAO console** (`:3010/dao`) ensure the eGFR canonical anchor is approved (governed scale = CKD-EPI `mL/min/1.73m²`).<br>2. In the **Lab app** (`:3009`) add Emily's eGFR from **CKD-EPI** (`45 mL/min/1.73m²`) and **Cockcroft-Gault** (`57 mL/min`).<br>3. In the **Hospital portal** attempt a **Metformin** prescription.<br>4. In the **DAO console** vote **M0**+**M1** on the auto-created `eGFR mL/min→mL/min/1.73m² ×0.91` bridge, then **Publish → DKG**.<br>5. Re-issue the prescription. | Step 3 → **409 numeric conflict**, bridge auto-escalated to DAO.<br>After step 4 (k-of-n approval) step 5 → reconciled eGFR feeds `Pol(Metformin,eGFR,≥,30)`, flow proceeds to ZKP |
+| D10 | Numerical Conflict → DAO | RC: data-repr. conflict | 1. In the **DAO console** (`:3010/dao`) ensure the eGFR canonical anchor is approved (governed scale = CKD-EPI `mL/min/1.73m²`).<br>2. In the **Lab app** (`:3009`, sign in as `e.brown`) add Emily's eGFR from **CKD-EPI** (`45 mL/min/1.73m²`) and **Cockcroft-Gault** (`57 mL/min`).<br>3. In the **Hospital portal** attempt a **Metformin** prescription.<br>4. In the **DAO console** vote **M0**+**M1** on the auto-created `eGFR mL/min→mL/min/1.73m² ×0.91` bridge, then **Publish → DKG**.<br>5. Re-issue the prescription. | Step 3 → **409 numeric conflict**, bridge auto-escalated to DAO.<br>After step 4 (k-of-n approval) step 5 → reconciled eGFR feeds `Pol(Metformin,eGFR,≥,30)`, flow proceeds to ZKP |
 | D11 | Terminological Conflict → DAO | RC: terminology conflict | 1. In the **Hospital portal** → Allergies, add Emily's `Penicillin` allergy with Code `PCN-001`, **Code system `AllergyDB-Local`**.<br>2. Attempt a prescription for Emily.<br>3. In the **DAO console** vote **M0**+**M1** on the auto-created `align AllergyDB-Local:PCN-001 → rx:Penicillin` proposal (form ④), then **Publish → DKG**.<br>4. Re-issue the prescription. | Step 2 → **409 terminological conflict**, rx:alignsTo auto-escalated to DAO.<br>After step 3 the local code resolves to rx:Penicillin, flow proceeds (and β-lactam contraindication then applies) |
 | D12 | Dispensing: validity window | Sc6 | 1. In the **DAO console** (form ③) set `medication=metformin`, click **`60 s (demo)`**, **Propose policy** → vote **M0**+**M1** → Publish.<br>2. In the **Hospital app** issue **Metformin** → PASS → **→ Send to Pharmacy**.<br>3. In the **Pharmacy app** (`:3007`) **Verify ZKP** → **Dispense** within 60 s.<br>4. Issue another Metformin, wait **> 60 s**, then Verify/Dispense. | Step 3 → **Dispensed ✓** (within window).<br>Step 4 → **✗ Rejected** `proof no longer valid at dispensing` (expired) |
 | D13 | Dispensing: replay / single-use | Sc7 | 1. In the **Hospital app** issue a prescription → PASS → **→ Send to Pharmacy**.<br>2. Click **→ Send again (replay test)** (or the list **→ Pharmacy** button again) to send the same proof twice.<br>3. In the **Pharmacy app** **Verify ZKP** the first record, then **Verify ZKP** the second. | First record → **Verified/Dispensed ✓**.<br>Second (same `stmtHash`) → **✗ Rejected** `replay: stmtHash already used`; on-chain `409 already recorded` |
