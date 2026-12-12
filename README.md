@@ -1,6 +1,6 @@
 # eHealth Governance Demo
 
-A blockchain-based electronic health record demo using OriginTrail DKG v8, Zero-Knowledge Proofs (Groth16), a self-sovereign identity layer (MFSSIA), and a k-of-n DAO that resolves semantic conflicts by governance vote.
+A blockchain-based electronic health record demo using OriginTrail DKG V10, Zero-Knowledge Proofs (Groth16), a self-sovereign identity layer (MFSSIA), and a k-of-n DAO that resolves semantic conflicts by governance vote.
 
 ---
 
@@ -22,12 +22,12 @@ A blockchain-based electronic health record demo using OriginTrail DKG v8, Zero-
                                       |           └─────────────▲─────────────┘
                         ┌─────────────┴───────────┐            │ propose / vote
                   mfssia-ehealth :4000         dkg-node        │ (semantic conflicts:
-                 (Governance API, theory T,   :8545 / :8900    │  numeric bridges)
+                 (Governance API, theory T,   :9200            │  numeric bridges)
                   bridges, SPARQL, DAO gate) ─────────────────┘
                                     |         (OriginTrail DKG — anchors
                               PostgreSQL :5432  policies, credentials, bridges)
 
-                         Monitor + Governance UI
+                              Demo monitor
                               ehealth-portal :3000     DAO monitor: :3010/dao
 ```
 
@@ -47,7 +47,7 @@ All components live under [github.com/medalex](https://github.com/medalex). This
 | Repo | Role |
 |------|------|
 | [ehealth-governance-demo](https://github.com/medalex/ehealth-governance-demo) | This repo — Docker Compose orchestration, demo scenarios, docs |
-| [dkg-node](https://github.com/medalex/dkg-node) | Local OriginTrail DKG v8 network (2 Hardhat chains + 5 ot-nodes + Blazegraph) |
+| [dkg-node](https://github.com/medalex/dkg-node) | Local OriginTrail DKG V10 node in Docker (mock chain, no blockchain) |
 | [ehealth-evm](https://github.com/medalex/ehealth-evm) | Dedicated EVM: Groth16 verifier, Decision Registry, `MinimalGovernance` DAO + DAO console (`/dao`) |
 | [ehealth-zkp-prover](https://github.com/medalex/ehealth-zkp-prover) | Groth16 ZKP prover (Circom + snarkjs) |
 
@@ -74,7 +74,7 @@ All components live under [github.com/medalex](https://github.com/medalex). This
 | [ehealth-lab-app](https://github.com/medalex/ehealth-lab-app) | Lab app (`:3009`) |
 | [ehealth-hospital-app](https://github.com/medalex/ehealth-hospital-app) | Hospital app (`:3006`) |
 | [ehealth-pharmacy-app](https://github.com/medalex/ehealth-pharmacy-app) | Pharmacy app (`:3007`) |
-| [ehealth-demo-ui](https://github.com/medalex/ehealth-demo-ui) | Monitor + Governance UI (`:3000`) |
+| [ehealth-demo-ui](https://github.com/medalex/ehealth-demo-ui) | Demo monitor (`:3000`): component statuses, DKG queries, MFSSIA and ZKP logs |
 
 **Evaluation**
 
@@ -92,11 +92,11 @@ All components live under [github.com/medalex](https://github.com/medalex). This
 docker compose up -d
 ```
 
-All images are pulled automatically from `ghcr.io/medalex/*` — no source code needed.
+All images are pulled automatically from `ghcr.io/medalex/*` — no source code needed. The one exception is the DKG node: it has no prebuilt image, and Docker builds it straight from the public [dkg-node](https://github.com/medalex/dkg-node) repository on the first `docker compose up`.
 
 The startup order is managed automatically:
 - `postgres` and `dkg-node` start first
-- `mfssia-ehealth` waits until DKG node is healthy (~2 min)
+- `mfssia-ehealth` waits until the DKG node is healthy (the first start initializes the node and takes a few minutes; it keeps its data in the `dkg-data` volume)
 - All APIs wait until `mfssia-ehealth` is ready
 - Frontend apps start immediately
 
@@ -113,7 +113,7 @@ docker compose ps
 
 | Service | Port | Description |
 |---|---|---|
-| `dkg-node` | 8545, 8900 | OriginTrail DKG v8 node with 5 local Hardhat blockchain nodes. Anchors all Knowledge Assets on-chain. |
+| `dkg-node` | 9200 | OriginTrail DKG V10 node with a mock chain. Holds all Knowledge Assets in the context graph `mfssia-ehealth`; MFSSIA is its only client. |
 | `postgres` | 5432 | PostgreSQL database for MFSSIA |
 | `mfssia-ehealth` | 4000 | Governance API — publishes clinical policies, doctor credentials and numeric bridges to DKG, runs SPARQL queries, and escalates semantic conflicts to the DAO |
 | `evm` | 3010, 8546 | Dedicated EVM (Ganache) hosting the Groth16 on-chain verifier, an append-only Decision Registry, and the `MinimalGovernance` DAO. Serves the DAO monitor at `/dao` (propose / vote / approve numeric bridges) |
@@ -136,7 +136,7 @@ docker compose ps
 | `lab-app` | 3009 | Lab technician UI — sign in, submit lab results for a patient |
 | `hospital-app` | 3006 | Doctor UI — sign in, open a patient by ID, then issue prescriptions with ZKP proof generation and record the patient's allergies and lab results (doctors are pre-seeded in the MFSSIA registry) |
 | `pharmacy-app` | 3007 | Pharmacist UI — receive and verify prescriptions |
-| `ehealth-portal` | 3000 | Real-time system monitor and DKG governance UI (publish/query clinical policies) |
+| `ehealth-portal` | 3000 | Demo monitor — status of every component, SPARQL and read-by-UAL over the DKG, the MFSSIA audit log and the ZKP log |
 
 ---
 
@@ -163,7 +163,7 @@ Every portal starts with a sign-in; the password of all demo accounts is `demo`.
 
 In the Hospital app a doctor works on one patient at a time: enter the **Patient ID** at the top and click **Open**; the prescription form, allergies, lab results and prescriptions below are that patient's. A doctor prescribes in their own name only.
 
-> Doctors are **pre-seeded and already in the MFSSIA physician registry** (except the intern `a.turner`) — there is no "register doctor" step. The contraindication closure and the MFSSIA challenge set are seeded into the DKG on startup. **Clinical policies are DAO-governed** — proposed, voted and published to the DKG entirely in the DAO console (`http://localhost:3010/dao`); a policy cannot be anchored until the DAO approves it (see Scenario 3). The Governance UI (`:3000/governance.html`) is a read-only DKG viewer. The **Age** field is not used by the circuit.
+> Doctors are **pre-seeded and already in the MFSSIA physician registry** (except the intern `a.turner`) — there is no "register doctor" step. The contraindication closure and the MFSSIA challenge set are seeded into the DKG on startup. **Clinical policies are DAO-governed** — proposed, voted and published to the DKG entirely in the DAO console (`http://localhost:3010/dao`); a policy cannot be anchored until the DAO approves it (see Scenario 3). The demo monitor (`:3000`, tab **DKG**) only reads the DKG. The **Age** field is not used by the circuit.
 
 ---
 
@@ -192,7 +192,7 @@ In the Hospital app a doctor works on one patient at a time: enter the **Patient
    (public inputs are pinned to DKG and the proof is verified **on-chain**; no registry write yet)
 3. Click **Dispense** — the pharmacy checks the `pharmacy-1` consent, then records the decision in the **on-chain registry** and marks it Dispensed
 
-**Monitor:** Open `http://localhost:3000` — the timeline shows the ZKP PASS, the MFSSIA access-gate grant, and the **On-Chain Decision Log** entry (ACCEPT) that appears only after dispensing. Click it for details.
+**Monitor:** Open `http://localhost:3000` — tab **ZKP log** shows the proof by its `stmtHash`: generated (accept), its status in the pharmacy, and the **on-chain** decision (ACCEPT), which appears only after dispensing. Tab **MFSSIA log** shows the access decisions (C-DOC-AUTH, C-DOC-AUTHZ) for the hospital and the pharmacy. Click a row for details.
 
 ---
 
@@ -217,7 +217,7 @@ In the Hospital app a doctor works on one patient at a time: enter the **Patient
 
 ### Scenario 3 — Policy-based dosage block (DAO → ZKP)
 
-**Goal:** A clinical policy goes through **DAO governance** (proposed → voted → published) and then enforces in the ZKP circuit. Every policy is DAO-gated: it cannot be anchored in the DKG until the DAO approves it. **Everything happens in the DAO console** — the Governance UI is just a read-only DKG viewer.
+**Goal:** A clinical policy goes through **DAO governance** (proposed → voted → published) and then enforces in the ZKP circuit. Every policy is DAO-gated: it cannot be anchored in the DKG until the DAO approves it. **Everything happens in the DAO console** — the demo monitor only reads the DKG.
 
 **Step 1 — Propose, vote and publish (DAO console)**
 
@@ -227,7 +227,7 @@ In the Hospital app a doctor works on one patient at a time: enter the **Patient
 
 **Step 2 — Confirm it is live**
 
-Wait **~30 s** (DKG indexing), then check the Governance viewer `http://localhost:3000/governance.html` → **Policies in DKG**, or `curl http://localhost:4000/api/rx-governance/policies`.
+Wait **~30 s** (DKG indexing), then check the monitor `http://localhost:3000` → **DKG** → query **Clinical policies**, or `curl http://localhost:4000/api/rx-governance/policies`.
 
 **Step 3 — Prescribe over the limit**
 
@@ -466,36 +466,26 @@ workflow *nonce*; the pharmacy consumes it exactly once.
 
 ---
 
-### Recovering from a dkg-node crash
+### Recovering from a DKG node failure
 
-`hardhat1` (port 8545, staked) can crash and stop accepting transactions. When this happens:
-- The monitor dot for **DKG / blockchain** turns **red**
-- The Governance UI shows a pre-check error before any publish attempt
-
-**Recovery:**
+If the monitor shows the **DKG node** red, restart it; it keeps its data in the `dkg-data` volume:
 
 ```bash
 docker compose restart dkg-node
-# Wait ~2 min for the node to become healthy, then:
-docker compose restart mfssia-ehealth
 ```
 
-The second restart clears the cached nonce in `mfssia-ehealth` so it re-syncs with the new chain state.
+To start the DKG from scratch, `docker compose down -v` (this also deletes the node's API token;
+MFSSIA reads the new one when it starts again).
 
 ---
 
 ## Monitoring
 
-Open `http://localhost:3000` to see:
-- Live service health status
-- Real-time event timeline (new prescriptions, lab results, DKG publications)
-- Latest ZKP proof details (statement hash, public signals)
-- DKG doctor credentials
-
-Open `http://localhost:3000/governance.html` to inspect the DKG knowledge graph:
-- **Query Policies** — SPARQL over all anchored `rx:ClinicalPolicy` assets
-- **Query Credentials** — all doctor credentials registered on-chain (root_M)
-- **Read by UAL** — read any raw Knowledge Asset (policy, credential, numeric/terminology bridge, lab result, allergy)
+Open `http://localhost:3000` — one page with four tabs:
+- **Status** — every component (APIs, ZKP prover, MFSSIA, DKG node, EVM and its chain, portals, DAO console), checked every 10 s
+- **DKG** — any SPARQL query, with ready-made ones (clinical policies, consents, lab results, allergies, registered sources, numeric and terminology bridges, physician registry root), and **Read by UAL** for any Knowledge Asset
+- **MFSSIA log** — the MFSSIA audit events (access decisions with C-DOC-AUTH and C-DOC-AUTHZ, data reads, source registrations), filtered by type
+- **ZKP log** — one row per proof (`stmtHash`): when it was generated and its outcome, its status in the pharmacy, and the decision recorded on-chain. Only public signals are shown: no patient or medication data
 
 Open `http://localhost:3010/dao` for the **DAO Governance Console** — propose/vote/publish
 numeric bridges, terminology alignments and clinical policies, and watch on-chain
@@ -512,9 +502,12 @@ docker compose ps
 # Stream logs from a service
 docker compose logs -f hospital-api
 
-# Pull latest images and restart
-docker compose pull
+# Pull latest images and restart (the DKG node is built, not pulled)
+docker compose pull --ignore-buildable
 docker compose up -d
+
+# Rebuild the DKG node from its repository
+docker compose build --no-cache dkg-node
 
 # Stop everything
 docker compose down
@@ -524,7 +517,7 @@ docker compose down
 
 | # | Scenario | Article | Steps | Expected Result |
 |---|---|---|---|---|
-| D1 | Valid Prescription | S1 | 1. Open the Hospital portal and sign in as `j.wilson`.<br>2. Open patient **Emily Carter** by her patient ID.<br>3. Choose medication **Metformin**.<br>4. Set dosage to **8**.<br>5. Click **Generate Prescription**.<br>6. Open the Pharmacy portal.<br>7. Verify the prescription.<br>8. Dispense the medication. | ✓ PASS → Status changes to **Verified** and then **Dispensed**; blockchain monitor shows **ACCEPT** |
+| D1 | Valid Prescription | S1 | 1. Open the Hospital portal and sign in as `j.wilson`.<br>2. Open patient **Emily Carter** by her patient ID.<br>3. Choose medication **Metformin**.<br>4. Set dosage to **8**.<br>5. Click **Generate Prescription**.<br>6. Open the Pharmacy portal.<br>7. Verify the prescription.<br>8. Dispense the medication. | ✓ PASS → Status changes to **Verified** and then **Dispensed**; the monitor's **ZKP log** shows **ACCEPT** on-chain |
 | D2 | Authorization Gate | C-DOC-AUTHZ | 1. Open the Patient Portal.<br>2. Revoke consent for **hospital-1** from Emily’s permissions.<br>3. Return to the Hospital portal.<br>4. Attempt to generate a new prescription.<br>5. Restore consent after the demo. | 🔒 Access denied (**C-DOC-AUTHZ**) |
 | D3 | Contraindication (β-lactam) | S5a / P2 | 1. Open the Hospital portal and sign in as `j.wilson`.<br>2. Open **Emily Carter** by her patient ID.<br>3. Add **Penicillin allergy** to the patient profile.<br>4. Select medication **Amoxicillin**.<br>5. Attempt to generate the prescription. | ✗ FAIL → “Penicillin allergy contraindicates Amoxicillin” |
 | D4 | Lab Policy (eGFR) | S10 | 1. Open the Lab service on port **3009** and sign in as `e.brown`.<br>2. Update Emily’s eGFR value to **5**.<br>3. Wait ~30 seconds for synchronization.<br>4. Return to the Hospital portal.<br>5. Attempt to prescribe **Metformin**. | ✗ FAIL → “eGFR 5 < 30” |
@@ -532,7 +525,7 @@ docker compose down
 | D6 | Doctor Not Registered | S2 / C-DOC-AUTH | 1. Open the Hospital portal.<br>2. Sign in as `a.turner` (**Alex Turner**, intern, not registered in MFSSIA).<br>3. Open the patient by ID and select a medication.<br>4. Attempt to generate the prescription. | 🔒 Access denied (doctor not registered) |
 | D7 | Replay Attack | S6 / R8 | 1. Complete a valid prescription issuance and dispensing flow.<br>2. Copy the generated proof or prescription ID.<br>3. Attempt to dispense the same prescription again. | ❌ On-chain **409 Conflict** (Replay detected) |
 | D8 | Consent-First / On-Chain Enforcement | New | 1. Open the Patient Portal.<br>2. Remove consent for **pharmacy-1**.<br>3. Generate a valid prescription in the Hospital portal.<br>4. Verify it in the Pharmacy portal.<br>5. Attempt to dispense without consent.<br>6. Grant consent back.<br>7. Retry dispensing. | First attempt → **403 Forbidden**, no blockchain record.<br>Second attempt → successful dispense with blockchain entry created |
-| D9 | Immutable Audit | R9 | 1. Open the Blockchain Monitor.<br>2. Locate a previously issued or dispensed prescription.<br>3. Click the corresponding on-chain log entry.<br>4. Inspect the audit metadata. | Shows `stmtHash`, outcome, transaction hash, medication; confirms **no patient data stored on-chain** |
+| D9 | Immutable Audit | R9 | 1. Open the monitor (`:3000`) → **ZKP log**.<br>2. Locate a previously issued or dispensed prescription.<br>3. Click the corresponding row.<br>4. Inspect the on-chain entry. | Shows `stmtHash`, outcome, block and transaction hash; confirms **no patient data (and no medication) stored on-chain** |
 | D10 | Numerical Conflict → DAO | RC: data-repr. conflict | 1. In the **DAO console** (`:3010/dao`) ensure the eGFR canonical anchor is approved (governed scale = CKD-EPI `mL/min/1.73m²`).<br>2. In the **Lab app** (`:3009`, sign in as `e.brown`) add Emily's eGFR from **CKD-EPI** (`45 mL/min/1.73m²`) and **Cockcroft-Gault** (`57 mL/min`).<br>3. In the **Hospital portal** attempt a **Metformin** prescription.<br>4. In the **DAO console** vote **M0**+**M1** on the auto-created `eGFR mL/min→mL/min/1.73m² ×0.91` bridge, then **Publish → DKG**.<br>5. Re-issue the prescription. | Step 3 → **409 numeric conflict**, bridge auto-escalated to DAO.<br>After step 4 (k-of-n approval) step 5 → reconciled eGFR feeds `Pol(Metformin,eGFR,≥,30)`, flow proceeds to ZKP |
 | D11 | Terminological Conflict → DAO | RC: terminology conflict | 1. In the **Hospital portal** → Allergies, add Emily's `Penicillin` allergy with Code `PCN-001`, **Code system `AllergyDB-Local`**.<br>2. Attempt a prescription for Emily.<br>3. In the **DAO console** vote **M0**+**M1** on the auto-created `align AllergyDB-Local:PCN-001 → rx:Penicillin` proposal (form ④), then **Publish → DKG**.<br>4. Re-issue the prescription. | Step 2 → **409 terminological conflict**, rx:alignsTo auto-escalated to DAO.<br>After step 3 the local code resolves to rx:Penicillin, flow proceeds (and β-lactam contraindication then applies) |
 | D12 | Dispensing: validity window | Sc6 | 1. In the **DAO console** (form ③) set `medication=metformin`, click **`60 s (demo)`**, **Propose policy** → vote **M0**+**M1** → Publish.<br>2. In the **Hospital app** issue **Metformin** → PASS → **→ Send to Pharmacy**.<br>3. In the **Pharmacy app** (`:3007`) **Verify ZKP** → **Dispense** within 60 s.<br>4. Issue another Metformin, wait **> 60 s**, then Verify/Dispense. | Step 3 → **Dispensed ✓** (within window).<br>Step 4 → **✗ Rejected** `proof no longer valid at dispensing` (expired) |

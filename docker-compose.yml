@@ -11,23 +11,26 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
 
-  # ── DKG blockchain node ───────────────────────────────────────────────────────
+  # ── DKG node (OriginTrail DKG V10, mock chain) ───────────────────────────────
+  # No prebuilt image: built from the public dkg-node repository on GitHub. On its first start the
+  # node creates its home (config, keys, auth.token, store) in the dkg-data volume; MFSSIA reads the
+  # API token from there.
   dkg-node:
-    image: ghcr.io/medalex/dkg-node:latest
-    pull_policy: always
+    build: https://github.com/medalex/dkg-node.git#main:dkg-v10-local
+    image: ehealth-dkg-v10:local
     restart: unless-stopped
     labels:
       autoheal: "true"
     ports:
-      - "8900:8900"
-      - "8545:8545"
-    mem_limit: 8g
+      - "9200:9200"
+    volumes:
+      - dkg-data:/data/dkg
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8900/info && curl -sf -X POST http://localhost:8545 -H 'Content-Type: application/json' -d '{\"jsonrpc\":\"2.0\",\"method\":\"eth_chainId\",\"params\":[],\"id\":1}' | grep -q '0x7a69'"]
-      interval: 20s
-      timeout: 10s
-      retries: 5
-      start_period: 900s     # DKG boots a full local net (2 chains + contract deploy + 5 ot-nodes); keep "starting" the whole time so autoheal won't reset it mid-boot. Must be >= entrypoint BOOTSTRAP_TIMEOUT (900s).
+      test: ["CMD", "curl", "-fs", "http://localhost:9200/api/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 300s     # first start runs dkg init; keep "starting" meanwhile so autoheal won't reset it
 
   # ── PostgreSQL (for mfssia) ───────────────────────────────────────────────────
   postgres:
@@ -50,13 +53,11 @@ services:
       - "4000:4000"
     environment:
       APP_PORT: 4000
-      DKG_HOSTNAME: http://dkg-node
-      DKG_PORT: 8900
-      DKG_BLOCKCHAIN_NAME: hardhat1:31337
-      DKG_BLOCKCHAIN_RPC: http://dkg-node:8545
-      DKG_ENVIRONMENT: development
-      PUBLIC_KEY: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
-      PRIVATE_KEY: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+      DKG_V10_URL: http://dkg-node:9200
+      DKG_CONTEXT_GRAPH: mfssia-ehealth
+      DKG_WRITE_MODE: draft
+      # iss of the MFSSIA access tokens: the MFSSIA API as the source APIs reach it (their MfssiaUrl).
+      ACCESS_TOKEN_ISSUER: http://mfssia-ehealth:4000/api
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/mfssia?sslmode=disable
       DATABASE_MIGRATIONS_RUN: "true"
       # The on-chain verifier holds a commitment to the governed parameters, and a contract
@@ -64,6 +65,12 @@ services:
       # windows and the record-root sets here after every governed change.
       EVM_URL: http://evm:3010
       EVM_ADMIN_TOKEN: ${EVM_ADMIN_TOKEN:-demo-admin-token}
+    # The DKG node's API token is created on the node's first start; it is the last line of
+    # auth.token in the node's home, readable by root only.
+    user: root
+    volumes:
+      - dkg-data:/dkg:ro
+    command: ["sh", "-c", "export DKG_V10_TOKEN=\"$$(grep -v '^#' /dkg/auth.token | tr -d '[:space:]')\" && exec node dist/src/main.js"]
     depends_on:
       dkg-node:
         condition: service_healthy
@@ -201,9 +208,12 @@ services:
     ports:
       - "3007:80"
 
-  # ── Monitor + Governance UI ───────────────────────────────────────────────────
+  # ── Demo monitor: statuses, DKG, MFSSIA and ZKP logs ──────────────────────────
   ehealth-governance:
     image: ghcr.io/medalex/ehealth-demo-ui:latest
     pull_policy: always
     ports:
       - "3000:80"
+
+volumes:
+  dkg-data:
