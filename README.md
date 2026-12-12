@@ -135,7 +135,7 @@ docker compose ps
 | `patient-app` | 3008 | Patient portal — the patient's own PHR: sign in (or open a PHR), own record, allergies, notes, PDF documents and consents |
 | `lab-app` | 3009 | Lab technician UI — sign in, submit lab results for a patient |
 | `hospital-app` | 3006 | Doctor UI — sign in, open a patient by ID, then issue prescriptions with ZKP proof generation and record the patient's allergies and lab results (doctors are pre-seeded in the MFSSIA registry) |
-| `pharmacy-app` | 3007 | Pharmacist UI — receive and verify prescriptions |
+| `pharmacy-app` | 3007 | Pharmacist UI — sign in, verify and dispense prescriptions |
 | `ehealth-portal` | 3000 | Demo monitor — status of every component, SPARQL and read-by-UAL over the DKG, the MFSSIA audit log and the ZKP log |
 
 ---
@@ -160,6 +160,7 @@ Every portal starts with a sign-in; the password of all demo accounts is `demo`.
 | Hospital app `:3006` | `j.wilson`, `s.chen`, `m.roberts` | Doctors in the MFSSIA physician registry |
 | Hospital app `:3006` | `a.turner` | Alex Turner, intern — on staff but **not** in the MFSSIA registry |
 | Lab app `:3009` | `e.brown`, `d.clark` | Lab technician, lab manager |
+| Pharmacy app `:3007` | `o.harris`, `l.moore` | Pharmacist, pharmacy manager |
 
 In the Hospital app a doctor works on one patient at a time: enter the **Patient ID** at the top and click **Open**; the prescription form, allergies, lab results and prescriptions below are that patient's. A doctor prescribes in their own name only.
 
