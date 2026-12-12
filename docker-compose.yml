@@ -128,7 +128,7 @@ services:
     environment:
       MfssiaUrl: "http://mfssia-ehealth:4000/api"
       PatientApiUrl: "http://patient-api:3001"
-      LabOrganizationId: "lab-1"
+      CustodianId: "lab-1"
     depends_on:
       mfssia-ehealth:
         condition: service_healthy
@@ -145,7 +145,7 @@ services:
       LabServiceUrl: "http://lab-api:3002"
       MfssiaUrl: "http://mfssia-ehealth:4000/api"
       PatientApiUrl: "http://patient-api:3001"
-      HospitalId: "hospital-1"
+      CustodianId: "hospital-1"
     depends_on:
       mfssia-ehealth:
         condition: service_healthy
