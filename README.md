@@ -24,7 +24,7 @@ A blockchain-based electronic health record demo using OriginTrail DKG V10, Zero
                   mfssia-ehealth :4000         dkg-node        │ (semantic conflicts:
                  (Governance API, theory T,   :9200            │  numeric bridges)
                   bridges, SPARQL, DAO gate) ─────────────────┘
-                                    |         (OriginTrail DKG — anchors
+                                    |         (OriginTrail DKG — stores
                               PostgreSQL :5432  policies, credentials, bridges)
 
                               Demo monitor
@@ -33,7 +33,7 @@ A blockchain-based electronic health record demo using OriginTrail DKG V10, Zero
 
 **Three governance layers:**
 - **ZKP (privacy)** — `zkp-prover` proves a prescription is valid without revealing patient data.
-- **DKG (theory T)** — `mfssia-ehealth` anchors governance-approved policies, doctor credentials, and numeric alignment bridges in the OriginTrail knowledge graph.
+- **DKG (theory T)** — `mfssia-ehealth` publishes governance-approved policies, doctor credentials, and numeric alignment bridges to the OriginTrail knowledge graph. The local DKG V10 node runs without a blockchain: Knowledge Assets are kept in its Working Memory, not anchored on-chain. The only blockchain of the demo is the EVM (`evm`).
 - **DAO (conflict resolution)** — `evm` runs a k-of-n `MinimalGovernance` contract. Semantic conflicts (e.g. a lab metric arriving in an unmapped unit) are auto-escalated: members vote on the missing bridge, and only DAO-approved bridges are published to the DKG. Live at `:3010/dao`.
 
 ---
@@ -62,7 +62,7 @@ All components live under [github.com/medalex](https://github.com/medalex). This
 | Repo | Role |
 |------|------|
 | [ehealth-patient-api](https://github.com/medalex/ehealth-patient-api) | Patient records + consent registry |
-| [ehealth-lab-api](https://github.com/medalex/ehealth-lab-api) | Lab results (anchored to DKG) |
+| [ehealth-lab-api](https://github.com/medalex/ehealth-lab-api) | Lab results (published to the DKG) |
 | [ehealth-hospital-api](https://github.com/medalex/ehealth-hospital-api) | Doctors, allergies, prescriptions; orchestrates the ZKP + conflict gates |
 | [ehealth-pharmacy-api](https://github.com/medalex/ehealth-pharmacy-api) | Dispensing + on-chain proof re-verification |
 
@@ -164,7 +164,7 @@ Every portal starts with a sign-in; the password of all demo accounts is `demo`.
 
 In the Hospital app a doctor works on one patient at a time: enter the **Patient ID** at the top and click **Open**; the prescription form, allergies, lab results and prescriptions below are that patient's. A doctor prescribes in their own name only.
 
-> Doctors are **pre-seeded and already in the MFSSIA physician registry** (except the intern `a.turner`) — there is no "register doctor" step. The contraindication closure and the MFSSIA challenge set are seeded into the DKG on startup. **Clinical policies are DAO-governed** — proposed, voted and published to the DKG entirely in the DAO console (`http://localhost:3010/dao`); a policy cannot be anchored until the DAO approves it (see Scenario 3). The demo monitor (`:3000`, tab **DKG**) only reads the DKG. The **Age** field is not used by the circuit.
+> Doctors are **pre-seeded and already in the MFSSIA physician registry** (except the intern `a.turner`) — there is no "register doctor" step. The contraindication closure and the MFSSIA challenge set are seeded into the DKG on startup. **Clinical policies are DAO-governed** — proposed, voted and published to the DKG entirely in the DAO console (`http://localhost:3010/dao`); a policy cannot be published until the DAO approves it (see Scenario 3). The demo monitor (`:3000`, tab **DKG**) only reads the DKG. The **Age** field is not used by the circuit.
 
 ---
 
@@ -218,13 +218,13 @@ In the Hospital app a doctor works on one patient at a time: enter the **Patient
 
 ### Scenario 3 — Policy-based dosage block (DAO → ZKP)
 
-**Goal:** A clinical policy goes through **DAO governance** (proposed → voted → published) and then enforces in the ZKP circuit. Every policy is DAO-gated: it cannot be anchored in the DKG until the DAO approves it. **Everything happens in the DAO console** — the demo monitor only reads the DKG.
+**Goal:** A clinical policy goes through **DAO governance** (proposed → voted → published) and then enforces in the ZKP circuit. Every policy is DAO-gated: it cannot be published to the DKG until the DAO approves it. **Everything happens in the DAO console** — the demo monitor only reads the DKG.
 
 **Step 1 — Propose, vote and publish (DAO console)**
 
 1. Open the DAO console `http://localhost:3010/dao` → **③ Propose policy** → pick **"Metformin — block if adult dose > 2000 mg"** from the preset dropdown → **Propose policy**
 2. In **Proposals**, **Vote** to quorum (2 of 3) → status becomes **Approved**
-3. Click **Publish → DKG** on the approved proposal — it anchors the policy in the DKG
+3. Click **Publish → DKG** on the approved proposal — it publishes the policy to the DKG
 
 **Step 2 — Confirm it is live**
 
