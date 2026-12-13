@@ -159,6 +159,7 @@ services:
       ReviewAgent__Enabled: ${AGENT_ENABLED:-false}
       ReviewAgent__Url: "http://review-agent:3011"
       ReviewAgent__Key: ${REVIEW_AGENT_KEY_HOSPITAL_1:-demo-hospital-1-key}
+      ReviewAgent__Profile: ${AGENT_PROFILE:-}
     depends_on:
       mfssia-ehealth:
         condition: service_healthy
@@ -170,7 +171,7 @@ services:
         condition: service_started
 
   # Review agent: another vendor's service, used by the hospitals, each with its own key (Clients__<organization>).
-  # The model key comes from the environment, never from a file.
+  # Its profiles (provider, model) are part of its image; the provider keys come from the environment, never from a file.
   review-agent:
     image: ghcr.io/medalex/ehealth-review-agent:latest
     pull_policy: always
@@ -178,9 +179,9 @@ services:
       - "3011:3011"
     environment:
       MfssiaUrl: "http://mfssia-ehealth:4000/api"
-      Agent__Provider: ${AGENT_PROVIDER:-openrouter}
-      Agent__Model: ${AGENT_MODEL:-meta/muse-ember-1.1:free}
-      Agent__ApiKey: ${AGENT_API_KEY:-}
+      Agent__ApiKeys__openrouter: ${OPENROUTER_API_KEY:-}
+      Agent__ApiKeys__anthropic: ${ANTHROPIC_API_KEY:-}
+      Agent__ApiKeys__openai: ${OPENAI_API_KEY:-}
       Agent__Sources__hospital-1: "http://hospital-api:3003"
       Agent__Sources__lab-1: "http://lab-api:3002"
       Agent__Sources__phr-1: "http://patient-api:3001"
