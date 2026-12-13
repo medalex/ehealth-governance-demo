@@ -92,7 +92,7 @@ All components live under [github.com/medalex](https://github.com/medalex). This
 docker compose up -d
 ```
 
-All images are pulled automatically from `ghcr.io/medalex/*` — no source code needed. The one exception is the DKG node: it has no prebuilt image, and Docker builds it straight from the public [dkg-node](https://github.com/medalex/dkg-node) repository on the first `docker compose up`.
+All images are pulled automatically from `ghcr.io/medalex/*` — no source code needed. The one exception is the DKG node: it has no prebuilt image, and Docker builds it straight from the public [dkg-node](https://github.com/medalex/dkg-node) repository on the first `docker compose up`. Docker keeps that image and does not rebuild it by itself: if you ran the demo before, rebuild the node once with `docker compose build --no-cache dkg-node` (see [Useful Commands](#useful-commands)).
 
 The startup order is managed automatically:
 - `postgres` and `dkg-node` start first
