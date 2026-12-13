@@ -155,6 +155,14 @@ services:
       MfssiaUrl: "http://mfssia-ehealth:4000/api"
       PatientApiUrl: "http://patient-api:3001"
       CustodianId: "hospital-1"
+      # Review agent: off unless AGENT_ENABLED=true; the key comes from the environment, never from a file.
+      Agent__Enabled: ${AGENT_ENABLED:-false}
+      Agent__Provider: ${AGENT_PROVIDER:-openrouter}
+      Agent__Model: ${AGENT_MODEL:-meta/muse-ember-1.1:free}
+      Agent__ApiKey: ${AGENT_API_KEY:-}
+      Agent__Sources__hospital-1: "http://hospital-api:3003"
+      Agent__Sources__lab-1: "http://lab-api:3002"
+      Agent__Sources__phr-1: "http://patient-api:3001"
     depends_on:
       mfssia-ehealth:
         condition: service_healthy
