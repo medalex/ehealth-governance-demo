@@ -125,6 +125,10 @@ services:
       - "3001:3001"
     environment:
       CustodianId: "phr-1"
+      # Registered with MFSSIA at start (DID and signing key): MFSSIA gives access only to registered sources,
+      # and the source signs a statement for every record type it holds no record of since RecordsSince.
+      SourceDid: "did:mfssia:source:phr-1"
+      RecordsSince: "2000-01-01T00:00:00Z"
     depends_on:
       mfssia-ehealth:
         condition: service_healthy
@@ -138,6 +142,10 @@ services:
       MfssiaUrl: "http://mfssia-ehealth:4000/api"
       PatientApiUrl: "http://patient-api:3001"
       CustodianId: "lab-1"
+      # Registered with MFSSIA at start (DID and signing key): MFSSIA gives access only to registered sources,
+      # and the source signs a statement for every record type it holds no record of since RecordsSince.
+      SourceDid: "did:mfssia:source:lab-1"
+      RecordsSince: "2000-01-01T00:00:00Z"
     depends_on:
       mfssia-ehealth:
         condition: service_healthy
@@ -155,6 +163,10 @@ services:
       MfssiaUrl: "http://mfssia-ehealth:4000/api"
       PatientApiUrl: "http://patient-api:3001"
       CustodianId: "hospital-1"
+      # Registered with MFSSIA at start (DID and signing key): MFSSIA gives access only to registered sources,
+      # and the source signs a statement for every record type it holds no record of since RecordsSince.
+      SourceDid: "did:mfssia:source:hospital-1"
+      RecordsSince: "2000-01-01T00:00:00Z"
       # Review agent (service review-agent): off unless AGENT_ENABLED=true; the hospital calls it with its key.
       ReviewAgent__Enabled: ${AGENT_ENABLED:-false}
       ReviewAgent__Url: "http://review-agent:3011"
