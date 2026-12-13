@@ -123,6 +123,8 @@ services:
     pull_policy: always
     ports:
       - "3001:3001"
+    environment:
+      CustodianId: "phr-1"
     depends_on:
       mfssia-ehealth:
         condition: service_healthy
