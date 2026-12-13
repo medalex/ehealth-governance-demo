@@ -148,7 +148,7 @@ All scenarios use the pre-seeded patient **Emily Carter**:
 - Patient ID: `00000000-0000-0000-0000-000000000001`
 - Date of birth: 1985-03-15
 - Allergies: none initially (add via the Hospital app to demo contraindication)
-- Consents: **none initially** — grant them in the Patient Portal (`hospital-1` to prescribe, `pharmacy-1` to dispense, `lab-1` for the lab to submit results). Allow **~30 s** for DKG indexing after each grant, and confirm the **✓ in DKG** badge before using them.
+- Consents: **none initially** — grant them in the Patient Portal (`hospital-1` to prescribe, `pharmacy-1` to dispense, `lab-1` for the lab to submit results). A consent names the organization and **whose records** it may see (the custodian that holds them); left empty, it is the organization's own records — what the hospital's access check asks for. Allow **~30 s** for DKG indexing after each grant, and confirm the **✓ in DKG** badge before using them.
 
 ### Sign-in
 
