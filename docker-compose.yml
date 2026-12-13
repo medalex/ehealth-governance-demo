@@ -222,6 +222,21 @@ services:
       evm:
         condition: service_started
 
+  # Demo data, entered once after the start through the same APIs as the portals (seed/seed.mjs): off unless
+  # SEED_CONSENTS=true. What it enters is revoked and added to in the portals as usual.
+  demo-seed:
+    image: node:22-alpine
+    restart: "no"
+    volumes:
+      - ./seed/seed.mjs:/seed/seed.mjs:ro
+    environment:
+      SEED_CONSENTS: ${SEED_CONSENTS:-false}
+      PATIENT_API_URL: "http://patient-api:3001"
+    command: ["node", "/seed/seed.mjs"]
+    depends_on:
+      patient-api:
+        condition: service_started
+
   # ── Frontend apps ─────────────────────────────────────────────────────────────
   patient-app:
     image: ghcr.io/medalex/ehealth-patient-app:latest
